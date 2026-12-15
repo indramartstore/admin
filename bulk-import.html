@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indra MART · Bulk Product Upload</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="./config.js"></script>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#17221d;background:#f4f8f5}
+body{margin:0;padding:20px}.wrap{max-width:760px;margin:auto}.card{background:white;border:1px solid #dce7df;border-radius:18px;padding:20px;margin:14px 0}
+h1{font-size:25px;margin:0 0 8px}.muted{color:#64736a}.btn{background:#12834e;color:white;border:0;border-radius:10px;padding:13px 18px;font-size:16px;font-weight:650}
+input{max-width:100%;padding:12px;border:1px solid #ccd8d0;border-radius:10px}button:disabled{opacity:.5}
+.status{white-space:pre-wrap;line-height:1.5}.good{color:#087b45}.bad{color:#b42318}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #e6ece8;padding:7px;text-align:left}
+</style>
+</head>
+<body><main class="wrap">
+<div class="card">
+<h1>Indra MART · Bulk Product Upload</h1>
+<p class="muted">CSV से Fruits और Vegetables के products एक साथ जोड़ें या मौजूदा नाम/category वाले product को update करें।</p>
+<p id="auth" class="status">Admin session जाँची जा रही है…</p>
+</div>
+<div class="card">
+<h3>1. CSV फाइल चुनें</h3>
+<input id="csv" type="file" accept=".csv,text/csv">
+<p class="muted">जरूरी कॉलम: name_en, name_hi, category, unit, price, stock, image_url, is_active</p>
+<div id="preview" class="status"></div>
+</div>
+<div class="card">
+<h3>2. Import करें</h3>
+<p class="muted">खाली Price को NULL रखा जाएगा। Stock CSV के अनुसार रहेगा। Images केवल तभी जुड़ेंगी जब image_url दिया हो।</p>
+<button id="import" class="btn" disabled>Import Products</button>
+<div id="result" class="status"></div>
+</div>
+</main>
+<script>
+(() => {
+ const $ = s => document.querySelector(s);
+ const url = String(window.INDRA_SUPABASE_URL || '').trim();
+ const key = String(window.INDRA_SUPABASE_PUBLISHABLE_KEY || '').trim();
+ let db=null, rows=[], admin=false;
+ const required=['name_en','name_hi','category','unit','price','stock','image_url','is_active'];
+ function msg(el,text,cls=''){ $(el).textContent=text; $(el).className='status '+cls; }
+ function parseBool(v){ return ['true','1','yes','on'].includes(String(v??'').trim().toLowerCase()); }
+ async function init(){
+   if(!url || !key || !window.supabase){msg('#auth','config.js या Supabase library उपलब्ध नहीं है।','bad');return;}
+   db=window.supabase.createClient(url,key);
+   const {data:{session},error}=await db.auth.getSession();
+   if(error || !session){msg('#auth','पहले Admin Panel में login करें। फिर इसी browser में यह Bulk Upload page खोलें।','bad');return;}
+   const {data:profile,error:pe}=await db.from('profiles').select('role').eq('id',session.user.id).single();
+   if(pe || profile?.role!=='admin'){msg('#auth','इस account को Admin access नहीं है।','bad');return;}
+   admin=true; msg('#auth','Admin access verified ✓','good'); updateButton();
+ }
+ function updateButton(){ $('#import').disabled=!(admin && rows.length); }
+ $('#csv').addEventListener('change', async e=>{
+   rows=[]; msg('#preview','CSV पढ़ी जा रही है…'); updateButton();
+   const file=e.target.files?.[0]; if(!file)return;
+   Papa.parse(file,{header:true,skipEmptyLines:true,complete:r=>{
+     const headers=r.meta.fields||[];
+     const missing=required.filter(x=>!headers.includes(x));
+     if(missing.length){msg('#preview','इन columns की जरूरत है: '+missing.join(', '),'bad');return;}
+     rows=r.data.map(x=>({
+       name_en:String(x.name_en||'').trim(),
+       name_hi:String(x.name_hi||'').trim(),
+       category:String(x.category||'').trim(),
+       brand:String(x.brand||'').trim()||null,
+       pack_size:String(x.pack_size||'').trim()||null,
+       unit:String(x.unit||'kg').trim()||'kg',
+       price:String(x.price??'').trim()===''?null:Number(x.price),
+       stock:String(x.stock??'').trim()===''?0:Number(x.stock),
+       image_url:String(x.image_url||'').trim()||null,
+       is_active:parseBool(x.is_active)
+     })).filter(x=>x.name_en && x.category);
+     const invalid=rows.filter(x=>(x.price!==null && (!Number.isFinite(x.price)||x.price<0)) || !Number.isFinite(x.stock)||x.stock<0);
+     if(invalid.length){rows=[];msg('#preview',`CSV में ${invalid.length} row का price/stock गलत है। उन्हें ठीक करके दोबारा चुनें।`,'bad');}
+     else{
+       const priced=rows.filter(x=>x.price!==null).length;
+       msg('#preview',`${rows.length} products तैयार हैं\n${priced} में price भरा है · ${rows.length-priced} में price खाली रहेगा\n\nपहली 5 rows:\n`+rows.slice(0,5).map(x=>`${x.name_en} / ${x.name_hi} — ${x.category} — ₹${x.price??'Price नहीं भरा'}`).join('\n'),'good');
+     }
+     updateButton();
+   },error:err=>msg('#preview',err.message,'bad')});
+ });
+ $('#import').addEventListener('click',async()=>{
+   if(!admin||!rows.length)return;
+   $('#import').disabled=true; msg('#result','Import शुरू… कृपया पेज बंद न करें।');
+   let added=0,updated=0,failed=[];
+   for(const row of rows){
+     try{
+       const {data:found,error:findErr}=await db.from('products').select('id').eq('name_en',row.name_en).eq('category',row.category).limit(1);
+       if(findErr)throw findErr;
+       let res;
+       if(found?.length){
+         res=await db.from('products').update(row).eq('id',found[0].id);
+         if(!res.error)updated++;
+       }else{
+         res=await db.from('products').insert(row);
+         if(!res.error)added++;
+       }
+       if(res?.error)throw res.error;
+     }catch(err){failed.push(`${row.name_en}: ${err.message||err}`);}
+   }
+   msg('#result',`Import पूरा हुआ ✓\nनए जोड़े: ${added}\nUpdate किए: ${updated}\nFailed: ${failed.length}`+(failed.length?'\n\n'+failed.join('\n'):''),failed.length?'bad':'good');
+   $('#import').disabled=false;
+ });
+ init();
+})();
+</script>
+</body></html>
