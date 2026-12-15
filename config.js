@@ -1,5 +1,3 @@
-// Public browser configuration only.
-// Replace the values below with the NEW Indra MART Supabase project URL and publishable key.
-// Never put a Supabase secret/service_role key in this file.
 window.INDRA_SUPABASE_URL = "https://ioedaeyumixrarymhwjc.supabase.co";
-window.INDRA_SUPABASE_PUBLISHABLE_KEY = "यहाँ आपकी Publishable Key";
+
+window.INDRA_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_bYjLhw2JD7D3r9Kxb9HWtg_CXK-YStX";
