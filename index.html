@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Indra MART | Admin</title>
+  <link rel="stylesheet" href="admin.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="admin.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">IM</span><div><strong>Indra MART</strong><small>Admin Panel</small></div></div>
+      <button id="logoutBtn" class="btn btn-light hidden">Logout</button>
+    </header>
+
+    <section id="loginView" class="login-wrap">
+      <form id="loginForm" class="panel login-card">
+        <div class="eyebrow">SECURE ADMIN ACCESS</div>
+        <h1>Admin Login</h1>
+        <p class="muted">यह पैनल केवल अधिकृत Admin के लिए है।</p>
+        <label>Email<input id="email" type="email" autocomplete="username" required placeholder="Admin email"></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required placeholder="Password"></label>
+        <button class="btn btn-primary full" type="submit">Login</button>
+        <p id="loginMsg" class="message" role="status"></p>
+      </form>
+    </section>
+
+    <section id="appView" class="hidden">
+      <div class="welcome-row"><div><div class="eyebrow">STORE MANAGEMENT</div><h1>Dashboard</h1><p id="welcomeText" class="muted"></p></div><span class="secure-pill">Admin access</span></div>
+      <div class="stats">
+        <article class="stat"><span>Active Products</span><strong id="statProducts">—</strong></article>
+        <article class="stat"><span>Total Orders</span><strong id="statOrders">—</strong></article>
+        <article class="stat"><span>Pending Orders</span><strong id="statPending">—</strong></article>
+      </div>
+
+      <nav class="tabs" aria-label="Admin sections">
+        <button class="tab active" data-tab="productsSection">Products</button>
+        <button class="tab" data-tab="categoriesSection">Categories</button>
+        <button class="tab" data-tab="ordersSection">Orders</button>
+        <button class="tab" data-tab="settingsSection">Store Settings</button>
+      </nav>
+
+      <section id="productsSection" class="section">
+        <div class="section-head"><div><h2>Products</h2><p class="muted">Product name, photo, price, stock और visibility मैनेज करें।</p></div><button id="showAddProduct" class="btn btn-primary">+ Add Product</button></div>
+        <div class="toolbar"><input id="productSearch" placeholder="Search product..."><select id="productCategoryFilter"><option value="">All categories</option></select></div>
+        <form id="productForm" class="panel form-grid hidden">
+          <h3 id="productFormTitle">Add New Product</h3>
+          <input id="productId" type="hidden">
+          <label>Product name (English)<input id="nameEn" required></label>
+          <label>Product name (Hindi)<input id="nameHi"></label>
+          <label>Category<select id="productCategory" required><option value="">Select category</option></select></label>
+          <label>Brand<input id="brand"></label>
+          <label>Pack size<input id="packSize" placeholder="e.g. 1 kg, 500 g"></label>
+          <label>Unit<select id="unit"><option value="PC">Piece</option><option value="KG">KG</option><option value="G">Gram</option><option value="L">Litre</option><option value="ML">ML</option></select></label>
+          <label>Selling type<select id="sellingType"><option value="unit">Per item / pack</option><option value="weight">By weight (rate per KG)</option></select></label>
+          <label>Base weight (grams)<input id="baseGrams" type="number" min="1" value="1000"></label>
+          <label>Price (₹)<input id="price" type="number" min="0" step="0.01" placeholder="Can be blank"></label>
+          <label>Stock<input id="stock" type="number" min="0" step="1" value="0"></label>
+          <label class="wide">Description<textarea id="description" rows="3"></textarea></label>
+          <label class="wide">Product photo<input id="photo" type="file" accept="image/*"><small class="muted">JPG/PNG/WebP, max 5 MB. Existing photo can remain unchanged while editing.</small></label>
+          <div class="form-actions wide"><button type="submit" class="btn btn-primary" id="saveProductBtn">Save Product</button><button type="button" class="btn btn-light" id="cancelProduct">Cancel</button></div>
+          <p id="productMsg" class="message wide"></p>
+        </form>
+        <div id="productList" class="product-list"><div class="empty">Login करके products load करें।</div></div>
+      </section>
+
+      <section id="categoriesSection" class="section hidden">
+        <div class="section-head"><div><h2>Categories</h2><p class="muted">Grocery की categories जोड़ें और manage करें।</p></div></div>
+        <form id="categoryForm" class="panel inline-form"><input id="categoryName" required placeholder="New category name"><button class="btn btn-primary" type="submit">Add Category</button></form>
+        <p id="categoryMsg" class="message"></p>
+        <div id="categoryList" class="category-list"></div>
+      </section>
+
+      <section id="ordersSection" class="section hidden">
+        <div class="section-head"><div><h2>Customer Orders</h2><p class="muted">Latest 100 orders.</p></div><button id="refreshOrders" class="btn btn-light">Refresh</button></div>
+        <div id="ordersList" class="orders-list"><div class="empty">Orders load होंगे।</div></div>
+      </section>
+
+      <section id="settingsSection" class="section hidden">
+        <div class="section-head"><div><h2>Store Settings</h2><p class="muted">Customer checkout controls.</p></div></div>
+        <div class="panel settings-list">
+          <div class="setting"><div><strong>Accept Orders</strong><p class="muted">ग्राहक नए orders भेज सकते हैं।</p></div><label class="switch"><input id="acceptOrders" type="checkbox"><span></span></label></div>
+          <div class="setting"><div><strong>Cash on Delivery</strong><p class="muted">COD payment option.</p></div><label class="switch"><input id="acceptCOD" type="checkbox"><span></span></label></div>
+          <div class="setting"><div><strong>UPI</strong><p class="muted">UPI payment option.</p></div><label class="switch"><input id="acceptUPI" type="checkbox"><span></span></label></div>
+          <button id="saveSettings" class="btn btn-primary">Save Settings</button>
+          <p id="settingsMsg" class="message"></p>
+        </div>
+      </section>
+    </section>
+    <footer>Indra MART Admin · Keep this URL private. Database permissions protect your data.</footer>
+  </main>
+</body>
+</html>

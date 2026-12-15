@@ -1,0 +1,171 @@
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const url = window.INDRA_SUPABASE_URL;
+  const key = window.INDRA_SUPABASE_PUBLISHABLE_KEY;
+  const client = url && key && !key.includes("PASTE_") && window.supabase
+    ? window.supabase.createClient(url, key) : null;
+
+  let currentUser = null, products = [], categories = [], controls = null;
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+  const say = (id, message, error=false) => {
+    const el=$(id); if(!el) return; el.textContent=message; el.classList.toggle("error",error);
+  };
+  const money = value => value == null || value === "" ? "Price not set" : "₹" + Number(value).toFixed(2);
+  const isAdmin = async user => {
+    const {data,error}=await client.from("profiles").select("role,full_name").eq("id",user.id).maybeSingle();
+    if(error) throw error;
+    if(String(data?.role||"").toLowerCase()!=="admin") throw new Error("इस अकाउंट को Admin permission नहीं मिली। profiles table में role = admin होना चाहिए।");
+    return data;
+  };
+
+  async function start() {
+    if(!client){say("loginMsg","config.js में नया Supabase URL और publishable key भरें।",true);return;}
+    const {data:{session}}=await client.auth.getSession();
+    if(session) await enter(session.user);
+  }
+  async function enter(user) {
+    try {
+      const profile=await isAdmin(user); currentUser=user;
+      $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden"); $("logoutBtn").classList.remove("hidden");
+      $("welcomeText").textContent="Welcome, "+(profile.full_name||user.email||"Admin");
+      await Promise.all([loadCategories(),loadProducts(),loadOrders(),loadControls()]);
+    } catch(err) {
+      say("loginMsg",err.message,true);
+      if(user) await client.auth.signOut();
+    }
+  }
+  $("loginForm").addEventListener("submit",async e=>{
+    e.preventDefault(); if(!client){say("loginMsg","config.js की settings पूरी नहीं हैं।",true);return;}
+    say("loginMsg","Logging in...");
+    const {data,error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+    if(error){say("loginMsg",error.message,true);return;}
+    await enter(data.user);
+  });
+  $("logoutBtn").addEventListener("click",async()=>{if(client)await client.auth.signOut();location.reload();});
+
+  document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===btn));
+    ["productsSection","categoriesSection","ordersSection","settingsSection"].forEach(id=>$(id).classList.toggle("hidden",id!==btn.dataset.tab));
+  }));
+  $("showAddProduct").addEventListener("click",()=>openProductForm());
+  $("cancelProduct").addEventListener("click",()=>{$("productForm").classList.add("hidden");$("productForm").reset();});
+  $("productSearch").addEventListener("input",renderProducts);
+  $("productCategoryFilter").addEventListener("change",renderProducts);
+  $("refreshOrders").addEventListener("click",loadOrders);
+
+  async function loadCategories(){
+    const {data,error}=await client.from("categories").select("*").order("name");
+    if(error){say("categoryMsg","Categories: "+error.message,true);return;}
+    categories=data||[]; renderCategories(); fillCategorySelects();
+  }
+  function fillCategorySelects(){
+    const options=categories.map(c=>`<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join("");
+    $("productCategory").innerHTML='<option value="">Select category</option>'+options;
+    $("productCategoryFilter").innerHTML='<option value="">All categories</option>'+options;
+  }
+  function renderCategories(){
+    $("categoryList").innerHTML=categories.length?categories.map(c=>`<div class="category-row"><strong>${escapeHtml(c.name)}</strong><button class="btn btn-light tiny" data-category-delete="${escapeHtml(c.id)}">Delete</button></div>`).join(""):'<div class="empty">अभी कोई category नहीं है।</div>';
+    document.querySelectorAll("[data-category-delete]").forEach(b=>b.addEventListener("click",async()=>{
+      if(!confirm("इस category को delete करें? जिन products में यह category है, पहले उन्हें दूसरी category दें।"))return;
+      const {error}=await client.from("categories").delete().eq("id",b.dataset.categoryDelete);
+      if(error){say("categoryMsg",error.message,true);return;} await loadCategories(); await loadProducts();
+    }));
+  }
+  $("categoryForm").addEventListener("submit",async e=>{
+    e.preventDefault(); const name=$("categoryName").value.trim(); if(!name)return;
+    const {error}=await client.from("categories").insert({name});
+    if(error){say("categoryMsg",error.message,true);return;}
+    $("categoryName").value="";say("categoryMsg","Category added.");await loadCategories();
+  });
+
+  async function loadProducts(){
+    $("productList").innerHTML='<div class="empty">Loading products...</div>';
+    const {data,error}=await client.from("products").select("*").order("name_en");
+    if(error){$("productList").innerHTML='<div class="empty">Products error: '+escapeHtml(error.message)+'</div>';return;}
+    products=data||[]; renderProducts(); $("statProducts").textContent=products.filter(p=>p.is_active!==false).length;
+  }
+  function renderProducts(){
+    const q=$("productSearch").value.trim().toLowerCase(),cat=$("productCategoryFilter").value;
+    const rows=products.filter(p=>(!cat||p.category===cat)&&[p.name_en,p.name_hi,p.brand,p.category].join(" ").toLowerCase().includes(q));
+    $("productList").innerHTML=rows.length?rows.map(p=>`
+      <article class="product-row">
+        <img src="${escapeHtml(p.image_url||"https://placehold.co/100x100?text=Product")}" alt="">
+        <div><h3>${escapeHtml(p.name_hi||p.name_en)}</h3><small>${escapeHtml(p.name_en||"")} · ${escapeHtml(p.category||"")}</small><small>${escapeHtml(p.brand||"")} ${escapeHtml(p.pack_size||"")}</small></div>
+        <div><strong>${escapeHtml(money(p.price))}</strong><small>${escapeHtml(p.unit||"PC")}</small></div>
+        <div class="stock-col"><small>Stock</small><strong>${escapeHtml(p.stock??0)}</strong><small>${p.is_active===false?"Hidden":"Visible"}</small></div>
+        <div class="product-actions"><button class="btn btn-light tiny" data-edit="${escapeHtml(p.id)}">Edit</button><button class="btn btn-light tiny" data-toggle="${escapeHtml(p.id)}">${p.is_active===false?"Show":"Hide"}</button></div>
+      </article>`).join(""):'<div class="empty">कोई product नहीं मिला।</div>';
+    document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>openProductForm(products.find(p=>String(p.id)===b.dataset.edit))));
+    document.querySelectorAll("[data-toggle]").forEach(b=>b.addEventListener("click",async()=>{
+      const p=products.find(x=>String(x.id)===b.dataset.toggle);const {error}=await client.from("products").update({is_active:p.is_active===false,updated_at:new Date().toISOString()}).eq("id",p.id);
+      if(error){alert(error.message);return;}await loadProducts();
+    }));
+  }
+  function openProductForm(p=null){
+    $("productForm").reset();$("productForm").classList.remove("hidden");$("productId").value=p?.id||"";
+    $("productFormTitle").textContent=p?"Edit Product":"Add New Product";
+    $("nameEn").value=p?.name_en||"";$("nameHi").value=p?.name_hi||"";$("productCategory").value=p?.category||"";
+    $("brand").value=p?.brand||"";$("packSize").value=p?.pack_size||"";$("unit").value=p?.unit||"PC";
+    $("sellingType").value=p?.selling_type||"unit";$("baseGrams").value=p?.base_unit_grams||1000;
+    $("price").value=p?.price??"";$("stock").value=p?.stock??0;$("description").value=p?.description||"";
+    $("productForm").scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  $("productForm").addEventListener("submit",async e=>{
+    e.preventDefault();const id=$("productId").value,file=$("photo").files?.[0];
+    const row={name_en:$("nameEn").value.trim(),name_hi:$("nameHi").value.trim()||null,category:$("productCategory").value,
+      brand:$("brand").value.trim()||null,pack_size:$("packSize").value.trim()||null,unit:$("unit").value,
+      selling_type:$("sellingType").value,base_unit_grams:Number($("baseGrams").value||1000),
+      price:$("price").value===""?null:Number($("price").value),stock:Number($("stock").value||0),
+      description:$("description").value.trim(),description_en:$("description").value.trim(),updated_at:new Date().toISOString()};
+    if(!row.name_en||!row.category){say("productMsg","Product name और category जरूरी हैं।",true);return;}
+    if(row.price!==null&&(!Number.isFinite(row.price)||row.price<0)){say("productMsg","Price सही डालें।",true);return;}
+    if(!Number.isFinite(row.stock)||row.stock<0){say("productMsg","Stock सही डालें।",true);return;}
+    if(file&&(!file.type.startsWith("image/")||file.size>5*1024*1024)){say("productMsg","Image 5 MB से छोटी होनी चाहिए।",true);return;}
+    const btn=$("saveProductBtn");btn.disabled=true;say("productMsg","Saving...");
+    try{
+      if(file){
+        const path=`products/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;
+        const {error:upErr}=await client.storage.from("product-images").upload(path,file,{upsert:false,contentType:file.type});
+        if(upErr)throw upErr;
+        row.image_url=client.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+      }
+      if(id){const {error}=await client.from("products").update(row).eq("id",id);if(error)throw error;}
+      else{row.is_active=true;const {error}=await client.from("products").insert(row);if(error)throw error;}
+      say("productMsg","Product saved successfully.");$("productForm").reset();$("productForm").classList.add("hidden");await loadProducts();
+    }catch(err){say("productMsg",err.message||String(err),true);}
+    finally{btn.disabled=false;}
+  });
+
+  async function loadOrders(){
+    $("ordersList").innerHTML='<div class="empty">Loading orders...</div>';
+    const {data,error}=await client.from("orders").select("*").order("created_at",{ascending:false}).limit(100);
+    if(error){$("ordersList").innerHTML='<div class="empty">Orders error: '+escapeHtml(error.message)+'</div>';return;}
+    const rows=data||[];$("statOrders").textContent=rows.length;$("statPending").textContent=rows.filter(o=>o.status==="pending"||!o.status).length;
+    $("ordersList").innerHTML=rows.length?rows.map(o=>`
+      <article class="order-card"><div class="order-top"><span>Order #${escapeHtml(String(o.id).slice(0,8))}</span><span>${escapeHtml(money(o.total_amount??o.total))}</span></div>
+      <p><strong>${escapeHtml(o.customer_name||o.name||"Customer")}</strong> · ${escapeHtml(o.phone||"")}</p>
+      <p>${escapeHtml(o.address||o.delivery_address||"")}</p><small class="muted">${escapeHtml(o.created_at||"")}</small>
+      <p class="muted">${escapeHtml(typeof o.items==="string"?o.items:JSON.stringify(o.items||[]))}</p>
+      <label>Order status<select data-order-status="${escapeHtml(o.id)}">${["pending","confirmed","preparing","out_for_delivery","delivered","cancelled"].map(s=>`<option value="${s}" ${(o.status||"pending")===s?"selected":""}>${s.replaceAll("_"," ")}</option>`).join("")}</select></label></article>`).join(""):'<div class="empty">अभी कोई order नहीं है।</div>';
+    document.querySelectorAll("[data-order-status]").forEach(sel=>sel.addEventListener("change",async()=>{
+      const old=sel.dataset.old;sel.disabled=true;const {error}=await client.from("orders").update({status:sel.value}).eq("id",sel.dataset.orderStatus);sel.disabled=false;
+      if(error){alert(error.message);sel.value=old;return;}sel.dataset.old=sel.value;
+    }));
+    document.querySelectorAll("[data-order-status]").forEach(s=>s.dataset.old=s.value);
+  }
+  async function loadControls(){
+    const {data,error}=await client.from("store_controls").select("*").eq("id",1).maybeSingle();
+    if(error){say("settingsMsg","Settings: "+error.message,true);return;}
+    controls=data||{accepting_orders:true,accepting_cod:true,accepting_upi:true};
+    $("acceptOrders").checked=controls.accepting_orders!==false;$("acceptCOD").checked=controls.accepting_cod!==false;$("acceptUPI").checked=controls.accepting_upi!==false;
+  }
+  $("saveSettings").addEventListener("click",async()=>{
+    const row={id:1,accepting_orders:$("acceptOrders").checked,accepting_cod:$("acceptCOD").checked,accepting_upi:$("acceptUPI").checked,updated_at:new Date().toISOString()};
+    const {error}=await client.from("store_controls").upsert(row,{onConflict:"id"});
+    if(error){say("settingsMsg",error.message,true);return;}say("settingsMsg","Store settings saved.");
+  });
+  start();
+})();
