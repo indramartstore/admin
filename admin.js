@@ -59,6 +59,39 @@
     return data;
   };
 
+  // ADMIN-ONLY WEB PUSH: token is stored against the authenticated admin account.
+  async function enableAdminPush() {
+    const button = $("enablePushBtn");
+    button.disabled = true;
+    say("pushMsg", "Notification permission माँगी जा रही है...");
+    try {
+      if (!currentUser) throw new Error("पहले Admin login करें।");
+      if (!window.firebase || !window.INDRA_FIREBASE_CONFIG || !window.INDRA_FIREBASE_VAPID_KEY) throw new Error("Firebase Web configuration नहीं मिली।");
+      if (!("serviceWorker" in navigator) || !("Notification" in window)) throw new Error("इस browser में Web Push उपलब्ध नहीं है। Chrome में Admin Panel खोलें।");
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Notification permission Allow करें, फिर दोबारा कोशिश करें।");
+      if (!firebase.apps.length) firebase.initializeApp(window.INDRA_FIREBASE_CONFIG);
+      const registration = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+      const messaging = firebase.messaging();
+      const token = await messaging.getToken({ vapidKey: window.INDRA_FIREBASE_VAPID_KEY, serviceWorkerRegistration: registration });
+      if (!token) throw new Error("FCM token नहीं मिला। Chrome notification permission और HTTPS जाँचें।");
+      const { error } = await client.from("admin_push_subscriptions").upsert({ user_id: currentUser.id, fcm_token: token, updated_at: new Date().toISOString() }, { onConflict: "fcm_token" });
+      if (error) throw error;
+      say("pushMsg", "इस Admin फोन पर order notifications चालू हो गई हैं।");
+      messaging.onMessage(payload => {
+        const title = payload?.notification?.title || "Indra Mart - New Order";
+        const body = payload?.notification?.body || "आपके store पर नई order आई है।";
+        if (Notification.permission === "granted") new Notification(title, { body, icon: "./icon-192.png" });
+      });
+    } catch (err) {
+      say("pushMsg", err.message || String(err), true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  $("enablePushBtn").addEventListener("click", enableAdminPush);
+
   async function start() {
     if (!client) {
       say(

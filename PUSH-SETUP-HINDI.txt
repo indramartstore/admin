@@ -1,0 +1,10 @@
+INDRA MART ADMIN PUSH - जरूरी अंतिम सेटअप
+
+इस अपडेट में Admin Panel में Firebase Messaging SDK, background service worker और Admin login के बाद token registration button जोड़ा गया है।
+
+1) Supabase SQL Editor में PUSH-SUBSCRIPTIONS-MIGRATION.sql चलाएँ।
+2) Admin Panel को GitHub Pages पर deploy करें।
+3) Admin फोन पर Chrome में Admin URL खोलें, login करें और “Enable order notifications on this phone” दबाएँ। Permission Allow करें।
+4) Supabase Edge Function `send-order-push` deploy करना और Database Webhook बनाना अभी बाकी है। इसके बिना नई order आने पर push नहीं जाएगी। निर्देश अलग से दिए जाएँगे।
+
+Private service account JSON केवल Supabase Edge Function Secret में रखें। कभी भी GitHub repo, website JS या ZIP में न रखें।
