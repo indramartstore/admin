@@ -1,0 +1,5 @@
+ADMIN PANEL UPDATE
+
+The admin order list now displays order_number when present and includes Verify Payment / Reject Payment controls. The Confirmed status is blocked until payment_status is verified. Keep the existing config.js and never upload service_role or secret keys.
+
+The SQL migration is included for reference; it has already been applied to the connected Supabase project.

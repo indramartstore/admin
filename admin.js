@@ -538,7 +538,7 @@
       ? rows.map(o => `
           <article class="order-card">
             <div class="order-top">
-              <span>Order #${escapeHtml(String(o.id).slice(0, 8))}</span>
+              <span>Order #${escapeHtml(String(o.order_number || String(o.id).slice(0, 8).toUpperCase()))}</span>
               <span>${escapeHtml(money(o.total_amount ?? o.total))}</span>
             </div>
 
@@ -552,16 +552,13 @@
             <small class="muted">${escapeHtml(o.created_at || "")}</small>
 
             <p class="muted">
-              ${escapeHtml(
-                typeof o.items === "string"
-                  ? o.items
-                  : JSON.stringify(o.items || [])
-              )}
+              ${escapeHtml((Array.isArray(o.items) ? o.items.map(i => `${i.product_name_hi || i.name || i.product_name || "Item"} × ${i.quantity || 1}`).join(" · ") : (typeof o.items === "string" ? o.items : JSON.stringify(o.items || []))))}
             </p>
-
+            <p><b>Payment:</b> ${escapeHtml(String(o.payment_status || "pending_verification").replaceAll("_", " ").toUpperCase())} · UPI · UTR: ${escapeHtml(o.payment_utr || "Not submitted")}</p>
+            ${o.status === "pending" && (o.payment_status || "pending_verification") === "pending_verification" ? `<div class="order-payment-actions"><button type="button" class="btn btn-primary" data-payment-decision="verified" data-order-id="${escapeHtml(o.id)}">Verify Payment</button><button type="button" class="btn btn-light" data-payment-decision="rejected" data-order-id="${escapeHtml(o.id)}">Reject Payment</button></div>` : ""}
             <label>
               Order status
-              <select data-order-status="${escapeHtml(o.id)}">
+              <select data-order-status="${escapeHtml(o.id)}" ${o.payment_status !== "verified" && o.status === "pending" ? "disabled" : ""}>
                 ${[
                   "pending",
                   "confirmed",
@@ -582,9 +579,36 @@
         `).join("")
       : '<div class="empty">अभी कोई order नहीं है।</div>';
 
+    document.querySelectorAll("[data-payment-decision]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const decision = button.dataset.paymentDecision;
+        const id = button.dataset.orderId;
+        if (decision === "verified" && !confirm("क्या UPI payment bank/UPI app में verify हो गया है? तभी Confirm करें।")) return;
+        button.disabled = true;
+        const user = (await client.auth.getUser()).data?.user;
+        const { error } = await client.from("orders").update({
+          payment_status: decision,
+          payment_verified_at: decision === "verified" ? new Date().toISOString() : null,
+          payment_verified_by: decision === "verified" ? (user?.id || null) : null,
+          updated_at: new Date().toISOString()
+        }).eq("id", id);
+        button.disabled = false;
+        if (error) { alert("Payment update error: " + error.message); return; }
+        await loadOrders();
+      });
+    });
+
     document.querySelectorAll("[data-order-status]").forEach(sel => {
       sel.addEventListener("change", async () => {
         const old = sel.dataset.old;
+        if (sel.value === "confirmed") {
+          const order = rows.find(o => String(o.id) === String(sel.dataset.orderStatus));
+          if (order && order.payment_status !== "verified") {
+            alert("पहले UPI Payment Verify करें।");
+            sel.value = old;
+            return;
+          }
+        }
         sel.disabled = true;
 
         const { error } = await client
