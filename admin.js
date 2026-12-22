@@ -708,7 +708,7 @@
       return;
     }
 
-    say("settingsMsg", "Store settings saved.");
+    say("settingsMsg", "Store settings saved. Accept Orders is the manual ON/OFF control; scheduled closing from 1:00 AM to 6:00 AM remains automatic.");
   });
 
   // START ADMIN PANEL

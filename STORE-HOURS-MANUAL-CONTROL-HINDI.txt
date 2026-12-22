@@ -1,0 +1,7 @@
+ADMIN PANEL – MANUAL ORDER ON/OFF
+
+Admin Panel > Store Settings में “Accept Orders (Manual ON/OFF)” toggle है।
+- ON: दुकान के तय समय (सुबह 6 से रात 1) में ग्राहक ऑर्डर कर सकते हैं।
+- OFF: तय समय के अंदर भी ग्राहक ऑर्डर नहीं कर पाएँगे और वेबसाइट पर Delivery Partners Busy संदेश दिखेगा।
+- रात 1 से सुबह 6 बजे तक वेबसाइट अपने-आप Store Closed संदेश दिखाएगी।
+- Save Settings दबाना जरूरी है।
