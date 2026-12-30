@@ -1,100 +1,13 @@
-<!doctype html>
-<html lang="hi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <title>Indra MART | Admin</title>
-  <link rel="stylesheet" href="admin.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
-  <script src="config.js"></script>
-  <script defer src="admin.js?v=20261222-admin-push-1"></script>
-</head>
-<body>
-  <main class="shell">
-    <header class="topbar">
-      <div class="brand"><span class="brand-mark">IM</span><div><strong>Indra MART</strong><small>Admin Panel</small></div></div>
-      <button id="logoutBtn" class="btn btn-light hidden">Logout</button>
-    </header>
-
-    <section id="loginView" class="login-wrap">
-      <form id="loginForm" class="panel login-card">
-        <div class="eyebrow">SECURE ADMIN ACCESS</div>
-        <h1>Admin Login</h1>
-        <p class="muted">यह पैनल केवल अधिकृत Admin के लिए है।</p>
-        <label>Email<input id="email" type="email" autocomplete="username" required placeholder="Admin email"></label>
-        <label>Password<input id="password" type="password" autocomplete="current-password" required placeholder="Password"></label>
-        <button class="btn btn-primary full" type="submit">Login</button>
-        <p id="loginMsg" class="message" role="status"></p>
-      </form>
-    </section>
-
-    <section id="appView" class="hidden">
-      <div class="welcome-row"><div><div class="eyebrow">STORE MANAGEMENT</div><h1>Dashboard</h1><p id="welcomeText" class="muted"></p></div><span class="secure-pill">Admin access</span></div>
-      <section class="panel" style="margin:12px 0;padding:14px"><strong>Admin order alerts</strong><p class="muted">इस Admin फोन पर नई Order की background notification चालू करें।</p><button id="enablePushBtn" class="btn btn-primary" type="button">Enable order notifications on this phone</button><p id="pushMsg" class="message" role="status"></p></section>
-      <div class="stats">
-        <article class="stat"><span>Active Products</span><strong id="statProducts">—</strong></article>
-        <article class="stat"><span>Total Orders</span><strong id="statOrders">—</strong></article>
-        <article class="stat"><span>Pending Orders</span><strong id="statPending">—</strong></article>
-      </div>
-
-      <nav class="tabs" aria-label="Admin sections">
-        <button class="tab active" data-tab="productsSection">Products</button>
-        <button class="tab" data-tab="categoriesSection">Categories</button>
-        <button class="tab" data-tab="ordersSection">Orders</button>
-        <button class="tab" data-tab="settingsSection">Store Settings</button>
-      </nav>
-
-      <section id="productsSection" class="section">
-        <div class="section-head"><div><h2>Products</h2><p class="muted">Product name, photo, price, stock और visibility मैनेज करें।</p></div><button id="showAddProduct" class="btn btn-primary">+ Add Product</button></div>
-        <div class="toolbar"><input id="productSearch" placeholder="Search product..."><select id="productCategoryFilter"><option value="">All categories</option></select></div>
-        <form id="productForm" class="panel form-grid hidden">
-          <h3 id="productFormTitle">Add New Product</h3>
-          <input id="productId" type="hidden">
-          <label>Product name (English)<input id="nameEn" required></label>
-          <label>Product name (Hindi)<input id="nameHi"></label>
-          <label>Category<select id="productCategory" required><option value="">Select category</option></select></label>
-          <label>Brand<input id="brand"></label>
-          <label>Pack size<input id="packSize" placeholder="e.g. 1 kg, 500 g"></label>
-          <label>Unit<select id="unit"><option value="PC">Piece</option><option value="KG">KG</option><option value="G">Gram</option><option value="L">Litre</option><option value="ML">ML</option></select></label>
-          <label>Selling type<select id="sellingType"><option value="unit">Per item / pack</option><option value="weight">By weight (rate per KG)</option></select></label>
-          <label>Base weight (grams)<input id="baseGrams" type="number" min="1" value="1000"></label>
-          <label>Price (₹)<input id="price" type="number" min="0" step="0.01" placeholder="Can be blank"></label>
-          <label>Stock<input id="stock" type="number" min="0" step="1" value="0"></label>
-          <label class="wide">Description<textarea id="description" rows="3"></textarea></label>
-          <label class="wide">Product photo<input id="photo" type="file" accept="image/*"><small class="muted">JPG/PNG/WebP, max 5 MB. Existing photo can remain unchanged while editing.</small></label>
-          <div class="form-actions wide"><button type="submit" class="btn btn-primary" id="saveProductBtn">Save Product</button><button type="button" class="btn btn-light" id="cancelProduct">Cancel</button></div>
-          <p id="productMsg" class="message wide"></p>
-        </form>
-        <div id="productList" class="product-list"><div class="empty">Login करके products load करें।</div></div>
-      </section>
-
-      <section id="categoriesSection" class="section hidden">
-        <div class="section-head"><div><h2>Categories</h2><p class="muted">Grocery की categories जोड़ें और manage करें।</p></div></div>
-        <form id="categoryForm" class="panel inline-form"><input id="categoryName" required placeholder="New category name"><button class="btn btn-primary" type="submit">Add Category</button></form>
-        <p id="categoryMsg" class="message"></p>
-        <div id="categoryList" class="category-list"></div>
-      </section>
-
-      <section id="ordersSection" class="section hidden">
-        <div class="section-head"><div><h2>Customer Orders</h2><p class="muted">Latest 100 orders.</p></div><button id="refreshOrders" class="btn btn-light">Refresh</button></div>
-        <div id="ordersList" class="orders-list"><div class="empty">Orders load होंगे।</div></div>
-      </section>
-
-      <section id="settingsSection" class="section hidden">
-        <div class="section-head"><div><h2>Store Settings</h2><p class="muted">Customer checkout controls.</p></div></div>
-        <div class="panel settings-list">
-          <div class="setting"><div><strong>Accept Orders (Manual ON/OFF)</strong><p class="muted">इसे OFF करने पर वेबसाइट पर Delivery Partners Busy संदेश दिखेगा। ON करने पर समय के अनुसार ऑर्डर फिर शुरू होंगे।</p></div><label class="switch"><input id="acceptOrders" type="checkbox"><span></span></label></div>
-          <div class="setting"><div><strong>Cash on Delivery</strong><p class="muted">COD payment option (Indra Mart की online-only policy के अनुसार OFF रखें)।</p></div><label class="switch"><input id="acceptCOD" type="checkbox"><span></span></label></div>
-          <div class="setting"><div><strong>UPI</strong><p class="muted">UPI payment option.</p></div><label class="switch"><input id="acceptUPI" type="checkbox"><span></span></label></div>
-          <button id="saveSettings" class="btn btn-primary">Save Settings</button>
-          <p id="settingsMsg" class="message"></p>
-        </div>
-      </section>
-    </section>
-    <footer>Indra MART Admin · Keep this URL private. Database permissions protect your data.</footer>
-  </main>
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b7b43"><title>Indra MART | Grocery & Daily Essentials</title><link rel="stylesheet" href="styles.css?v=20261230b"></head><body>
+<div class="topline">Free delivery on orders above ₹999 <span>Serving Gandhidham & nearby areas</span></div>
+<div id="storeStatus" class="storeStatus">Checking store hours…</div><header class="header"><a class="brand" href="#home"><span class="logo">IM</span><span>Indra <b>MART</b><small>GROCERY • DAILY NEEDS</small></span></a><button class="location" id="addressBtn">⌖ <span>Deliver to<br><b>Choose address</b></span></button><label class="search"><span>⌕</span><input id="search" placeholder="Search atta, rice, oil and more..."><kbd>⌘ K</kbd></label><button class="account" id="loginBtn">♙ <span>Sign in</span></button><button class="cartTop" id="cartBtn">🛒 Cart <b id="cartCount">0</b></button></header>
+<nav class="nav"><a href="#home">Home</a><a href="#shop">Shop by category</a><a href="#deals">Best deals</a><a href="#orders">My Orders</a><a href="admin.html">Admin</a></nav>
+<main id="home"><section class="hero"><div><p class="eyebrow">YOUR NEIGHBOURHOOD GROCERY STORE</p><h1>Everything you need.<br><em>Delivered with care.</em></h1><p>Fresh groceries, trusted brands and everyday essentials at great prices.</p><a class="primary" href="#shop">Start shopping →</a></div><div class="heroArt"><div class="basket">🛍️</div><div class="fruit f1">🥑</div><div class="fruit f2">🍅</div><div class="fruit f3">🥦</div><div class="heroTag">GOOD FOOD<br><b>GOOD MOOD</b></div></div></section>
+<section class="benefits"><div>🚚 <b>Quick delivery</b><small>Across Gandhidham</small></div><div>✓ <b>Quality products</b><small>Everyday essentials</small></div><div>₹ <b>Great value</b><small>Prices you’ll love</small></div><div>♡ <b>Local care</b><small>Here for your family</small></div></section>
+<section class="section" id="shop"><div class="sectionHead"><div><p class="eyebrow">EXPLORE OUR STORE</p><h2>Shop by category</h2></div><span id="categoryCount" class="muted"></span></div><div id="categories" class="categoryGrid"></div></section>
+<section class="section" id="deals"><div class="sectionHead"><div><p class="eyebrow">HANDPICKED FOR YOU</p><h2>Popular picks</h2></div><span class="muted">All category items are shown · Add items with confirmed prices</span></div><div id="products" class="productGrid"></div><p class="catalogueCount" id="catalogueCount"></p><p id="empty" class="empty">Our store is being stocked. Products will appear here as soon as prices are added by Indra MART.</p></section>
+<section class="section orderSection" id="orders"><div><p class="eyebrow">YOUR SHOPPING, IN ONE PLACE</p><h2>Track your orders</h2><p>Sign in to view order updates and your shopping history.</p></div><button class="outline" id="ordersBtn">View my orders →</button></section></main>
+<footer><div class="brand"><span class="logo">IM</span><span>Indra <b>MART</b><small>GANDHIDHAM</small></span></div><p>Everyday groceries. Neighbourhood care.</p><div>© 2026 Indra MART · <a href="#">Privacy</a> · <a href="#">Terms</a></div></footer>
+<div class="shade" id="shade"></div><aside class="drawer" id="drawer"><div class="drawerHead"><h2 id="drawerTitle">Your cart</h2><button id="closeDrawer">✕</button></div><div id="drawerBody"></div><div id="drawerFoot"></div></aside>
+<div class="modal" id="modal"><div class="modalCard"><button class="x" id="closeModal">✕</button><div id="modalContent"></div></div></div><div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="catalogue.js?v=20261230g"></script><script src="app.js?v=20261230g"></script></body></html>
